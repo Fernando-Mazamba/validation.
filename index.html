@@ -601,6 +601,9 @@
     }
 
     .download-btn {
+      border: 0;
+      font-family: inherit;
+      cursor: pointer;
       display: inline-flex;
       align-items: center;
       gap: 0.5rem;
@@ -959,6 +962,33 @@
       return datos.registro ? [datos.registro] : [];
     }
 
+    // El PDF está en una carpeta privada: se entrega solo con el ID correcto.
+    async function descargar(boton, id) {
+      const texto = boton.innerHTML;
+      boton.disabled = true;
+      boton.textContent = 'Descargando…';
+      try {
+        const r = await fetch(`${API_URL}?pdf=1&id=${encodeURIComponent(id)}`);
+        const datos = await r.json();
+        if (datos.enlace) { location.href = datos.enlace; return; }
+        if (!datos.ok || !datos.pdf) throw new Error();
+        const bytes = Uint8Array.from(atob(datos.pdf), c => c.charCodeAt(0));
+        const url = URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' }));
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = datos.nombre;
+        document.body.append(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 60000);
+      } catch {
+        setStatus('No se pudo descargar el certificado. Intente nuevamente.', 'error');
+      } finally {
+        boton.disabled = false;
+        boton.innerHTML = texto;
+      }
+    }
+
     async function pesquisar() {
       const termo = document.getElementById('searchInput').value.trim();
       if (!termo) { setStatus('Por favor, ingrese el código del certificado.', 'error'); return; }
@@ -1031,10 +1061,10 @@
           <div class="cert-footer">
             <div class="cert-footer-buttons">
               ${downloadUrl ? `
-              <a class="download-btn" href="${downloadUrl}" target="_blank" rel="noopener">
+              <button type="button" class="download-btn" data-descargar>
                 <svg viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
                 Descargar Certificado
-              </a>` : ''}
+              </button>` : ''}
               <!-- Nuevo Botón Red de Consultores -->
               <a class="download-btn network-btn" href="https://network.continentalconsulting.org/" target="_blank" rel="noopener">
                 <svg viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
@@ -1043,6 +1073,7 @@
             </div>
           </div>
         `;
+        card.querySelector('[data-descargar]')?.addEventListener('click', e => descargar(e.currentTarget, r.ID));
         listEl.appendChild(card);
       });
 
