@@ -929,9 +929,9 @@
   </footer>
 
   <script>
-    // CSV remoto
-    const CSV_URL = "https://docs.google.com/spreadsheets/d/e/2PACX-1vTMVQM_q5vqWgj5KIO18fa00MU7EIR4EbBiyCzes4KFXzivgZjpwDhthF-azzcE30lDnD4F_NixDyBC/pub?output=csv";
-    let registros = [];
+    // Consulta a Google Apps Script: devuelve solo el certificado buscado.
+    // La hoja de cálculo es privada y no se descarga nunca en esta página.
+    const API_URL = "PENDIENTE_URL_APPS_SCRIPT";
 
     document.getElementById('yr').textContent = new Date().getFullYear();
 
@@ -950,76 +950,45 @@
       document.getElementById('status').className = 'status';
     }
 
-    // ── CSV ──
-    async function carregarBase() {
-      try {
-        const r = await fetch(CSV_URL);
-        if (!r.ok) throw new Error();
-        registros = parseCSV(await r.text());
-        // Verificar si ya tenemos datos de demostración (si el CSV viene vacío)
-        if (!registros.length) {
-          agregarDatosDemo();
-        }
-      } catch {
-        agregarDatosDemo();
-      }
-    }
-
-    function agregarDatosDemo() {
-      // Datos de demostración para que el sistema funcione offline o si CSV falla
-      registros = [
-        {
-          "Código": "DEMO-2025-001",
-          "Curso": "Auditor Líder ISO 9001:2015",
-          "Nombre del Participante": "Juan Pérez Demo",
-          "Fecha de Emisión": "2025-01-15",
-          "Válido Hasta": "2028-01-14",
-          "Link Certificado": "#"
-        }
-      ];
-    }
-
-    function parseCSV(text) {
-      const lines = text.split(/\r?\n/).filter(l => l.trim());
-      if (lines.length < 2) return [];
-      const headers = lines[0].split(',').map(h => h.trim());
-      return lines.slice(1).map(line => {
-        const cols = line.split(',');
-        const obj = {};
-        headers.forEach((h, i) => obj[h] = cols[i] ? cols[i].trim() : '');
-        return obj;
-      }).filter(obj => Object.values(obj).some(v => v));
-    }
-
     // ── Search ──
-    function pesquisar() {
+    async function buscar(id) {
+      const r = await fetch(`${API_URL}?id=${encodeURIComponent(id)}`);
+      if (!r.ok) throw new Error();
+      const datos = await r.json();
+      if (!datos.ok) throw new Error();
+      return datos.registro ? [datos.registro] : [];
+    }
+
+    async function pesquisar() {
       const termo = document.getElementById('searchInput').value.trim();
       if (!termo) { setStatus('Por favor, ingrese el código del certificado.', 'error'); return; }
-      if (!registros.length) { setStatus('Base de datos no disponible. Intente nuevamente.', 'error'); return; }
 
-      // El certificado puede llevar impreso el valor de "ID" o el de "Código".
-      const codeFields = Object.keys(registros[0]).filter(k =>
-        ['id', 'código', 'codigo', 'code'].includes(k.toLowerCase())
-      );
-
-      const resultados = registros.filter(r =>
-        codeFields.some(k => r[k]?.toLowerCase() === termo.toLowerCase())
-      );
+      setStatus('Verificando…', 'loading');
+      document.getElementById('results').classList.remove('active');
+      document.getElementById('resultsCount').innerHTML = '';
+      let resultados;
+      try {
+        resultados = await buscar(termo);
+      } catch {
+        setStatus('Base de datos no disponible. Intente nuevamente.', 'error');
+        return;
+      }
 
       const resultsEl = document.getElementById('results');
       const listEl = document.getElementById('resultsList');
       listEl.innerHTML = '';
 
       if (!resultados.length) {
+        const seguro = termo.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
         listEl.innerHTML = `
           <div class="not-found">
             <div class="not-found-icon">
               <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="15" y1="9" x2="9" y2="15"/><line x1="9" y1="9" x2="15" y2="15"/></svg>
             </div>
             <h3>Certificado No Encontrado</h3>
-            <p>El código <strong>${termo}</strong> no corresponde a ningún certificado emitido.<br>Verifique el código e intente nuevamente.</p>
+            <p>El código <strong>${seguro}</strong> no corresponde a ningún certificado emitido.<br>Verifique el código e intente nuevamente.</p>
           </div>`;
-        setStatus(`No se encontró ningún certificado con el código: <strong>${termo}</strong>`, 'error');
+        setStatus(`No se encontró ningún certificado con el código: <strong>${seguro}</strong>`, 'error');
         resultsEl.classList.add('active');
         resultsEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
         return;
@@ -1029,8 +998,6 @@
         <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
         ${resultados.length} certificado${resultados.length > 1 ? 's' : ''} válido${resultados.length > 1 ? 's' : ''}`;
 
-      // El documento de identidad nunca se muestra.
-      const privado = k => k.toLowerCase().replace(/[^a-z]/g, '') === 'ci';
       const skipKeys = ['curso','nombre del curso','descargar','link','enlace','url'];
 
       resultados.forEach((r, idx) => {
@@ -1040,7 +1007,7 @@
         if (downloadUrl === "#") downloadUrl = null;
 
         const fields = Object.entries(r)
-          .filter(([k, v]) => v && !privado(k) && !skipKeys.some(x => k.toLowerCase().includes(x)))
+          .filter(([k, v]) => v && !skipKeys.some(x => k.toLowerCase().includes(x)))
           .map(([k, v]) => `
             <div class="cert-field">
               <div class="cert-field-label">${k}</div>
@@ -1102,7 +1069,6 @@
       });
     }
 
-    carregarBase();
   </script>
 </body>
 </html>
