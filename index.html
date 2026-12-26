@@ -997,13 +997,14 @@
       if (!termo) { setStatus('Por favor, ingrese el código del certificado.', 'error'); return; }
       if (!registros.length) { setStatus('Base de datos no disponible. Intente nuevamente.', 'error'); return; }
 
-      const codeField = Object.keys(registros[0]).find(k =>
-        ['código','codigo','id','code'].some(x => k.toLowerCase().includes(x))
+      // El certificado puede llevar impreso el valor de "ID" o el de "Código".
+      const codeFields = Object.keys(registros[0]).filter(k =>
+        ['id', 'código', 'codigo', 'code'].includes(k.toLowerCase())
       );
 
-      const resultados = codeField
-        ? registros.filter(r => r[codeField]?.toLowerCase() === termo.toLowerCase())
-        : registros.filter(r => Object.values(r).some(v => v.toLowerCase() === termo.toLowerCase()));
+      const resultados = registros.filter(r =>
+        codeFields.some(k => r[k]?.toLowerCase() === termo.toLowerCase())
+      );
 
       const resultsEl = document.getElementById('results');
       const listEl = document.getElementById('resultsList');
@@ -1028,6 +1029,8 @@
         <svg viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
         ${resultados.length} certificado${resultados.length > 1 ? 's' : ''} válido${resultados.length > 1 ? 's' : ''}`;
 
+      // El documento de identidad nunca se muestra.
+      const privado = k => k.toLowerCase().replace(/[^a-z]/g, '') === 'ci';
       const skipKeys = ['curso','nombre del curso','descargar','link','enlace','url'];
 
       resultados.forEach((r, idx) => {
@@ -1037,7 +1040,7 @@
         if (downloadUrl === "#") downloadUrl = null;
 
         const fields = Object.entries(r)
-          .filter(([k, v]) => v && !skipKeys.some(x => k.toLowerCase().includes(x)))
+          .filter(([k, v]) => v && !privado(k) && !skipKeys.some(x => k.toLowerCase().includes(x)))
           .map(([k, v]) => `
             <div class="cert-field">
               <div class="cert-field-label">${k}</div>
